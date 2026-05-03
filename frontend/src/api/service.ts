@@ -17,6 +17,7 @@ export interface WeatherInput {
   location?: string;
   lat?: number;
   lng?: number;
+  crop?: string;
 }
 
 export interface PredictionResult {
@@ -59,13 +60,44 @@ export const getHistory = async (limit: number = 10): Promise<PredictionResult[]
   return response.data;
 };
 
-export const getLiveWeather = async (lat?: number, lng?: number): Promise<LiveWeatherResponse> => {
-  const params: Record<string, number> = {};
+export const getLiveWeather = async (lat?: number, lng?: number, crop?: string): Promise<LiveWeatherResponse> => {
+  const params: Record<string, any> = {};
   if (lat !== undefined && lng !== undefined) {
     params.lat = lat;
     params.lng = lng;
   }
+  if (crop !== undefined) {
+    params.crop = crop;
+  }
   const response = await api.get("/live-weather", { params });
+  return response.data;
+};
+
+export interface ChatResponse {
+  response: string;
+}
+
+export interface LeafAnalysisResponse {
+  pathology: string;
+  chlorophyll: string;
+  probability: string;
+  confidence: string;
+  message: string;
+}
+
+export const sendChatMessage = async (message: string): Promise<ChatResponse> => {
+  const response = await api.post("/chat", { message });
+  return response.data;
+};
+
+export const analyzeLeafImage = async (file: File): Promise<LeafAnalysisResponse> => {
+  const formData = new FormData();
+  formData.append("file", file);
+  const response = await api.post("/analyze-leaf", formData, {
+    headers: {
+      "Content-Type": "multipart/form-data",
+    },
+  });
   return response.data;
 };
 

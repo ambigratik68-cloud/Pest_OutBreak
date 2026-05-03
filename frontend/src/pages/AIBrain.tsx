@@ -1,32 +1,68 @@
-import React, { useState, useRef } from "react";
-import { Upload, Loader, Brain, AlertCircle, TrendingUp } from "lucide-react";
+import React, { useState, useRef, useEffect } from "react";
+import { Upload, Loader, Brain, AlertCircle, TrendingUp, Send } from "lucide-react";
+import { sendChatMessage, analyzeLeafImage, LeafAnalysisResponse } from "../api/service";
 
 export const AIBrain: React.FC = () => {
   const [scanning, setScanning] = useState(false);
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const sampleResult = {
-    pathology: "CRITICAL",
-    chlorophyll: "ANALYZING",
-    probability: "0%",
-    confidence: 0,
-    message:
-      "Upload a leaf photo to analyze pest risk",
+  const [chatMessages, setChatMessages] = useState<{role: "user" | "assistant", text: string}[]>([
+    { role: "assistant", text: "Hello! I am AgriPredict Assistant. How can I help you today?" }
+  ]);
+  const [chatInput, setChatInput] = useState("");
+  const [chatLoading, setChatLoading] = useState(false);
+  const chatEndRef = useRef<HTMLDivElement>(null);
+
+  const [leafResult, setLeafResult] = useState<LeafAnalysisResponse | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+
+  const scrollToBottom = () => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  useEffect(() => {
+    scrollToBottom();
+  }, [chatMessages]);
+
+  const handleChatSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!chatInput.trim() || chatLoading) return;
+
+    const userMessage = chatInput.trim();
+    setChatMessages(prev => [...prev, { role: "user", text: userMessage }]);
+    setChatInput("");
+    setChatLoading(true);
+
+    try {
+      const res = await sendChatMessage(userMessage);
+      setChatMessages(prev => [...prev, { role: "assistant", text: res.response }]);
+    } catch (err) {
+      setChatMessages(prev => [...prev, { role: "assistant", text: "Sorry, I am having trouble connecting to the neural core right now." }]);
+    } finally {
+      setChatLoading(false);
+    }
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    setImagePreview(URL.createObjectURL(file));
     setUploading(true);
     setScanning(true);
+    setLeafResult(null);
 
-    // Simulate upload and analysis
-    setTimeout(() => {
+    try {
+      const result = await analyzeLeafImage(file);
+      setLeafResult(result);
+    } catch (error) {
+      console.error("Leaf analysis failed:", error);
+      alert("Failed to analyze the leaf image. Please try again.");
+    } finally {
       setScanning(false);
       setUploading(false);
-    }, 3000);
+    }
   };
 
   const triggerFileInput = () => {
@@ -60,35 +96,35 @@ export const AIBrain: React.FC = () => {
           </div>
 
           <div className="flex-1 overflow-y-auto p-4 space-y-4">
-            <div className="bg-blue-50 rounded-lg p-3 max-w-xs">
-              <p className="text-sm text-gray-800 leading-relaxed">
-                To avoid pest attack on rice, follow these steps: 1. Good crop care: - Use healthy
-                seedlings and a resistant rice variety. - Keep the field clean by removing weeds,
-                volunteer plants, and old stubble. - Maintain steady water levels and avoid sudden
-                drying. - Avoid excess nitrogen fertilizer because lush growth attracts pests. 2.
-                Scout often: - Walk the field every 3-4 days. - Check leaves, stems, and the base
-                for eggs, larvae, hopper burn, or yellowing. - Early detection helps stop outbreaks
-                quickly. 3. Try organic control first: - Spray neem oil or neem-based products on
-                leaves. - Use insecticidal soap or garlic-chilli extract spray. - Use Bt spray when
-                caterpillars or armyworm-type pests appear. - Keep field edges clean and protect
-                natural predators. 4. Use chemical pesticides only when needed: - For severe
-                infestations, use a recommended rice insecticide at the correct dose. - Good options
-                include thiamethoxam, chlorantraniliprole, and lambda-cyhalothrin. - Spray carefully
-                in the evening or early morning and follow the label. 5. Practical habits: - Rotate
-                cultural and organic methods first, and use chemicals only when pest pressure is
-                high. - Keep records of sprays and timings. - Consult your local agriculture officer
-                for the right product and dose.
-              </p>
-            </div>
+            {chatMessages.map((msg, i) => (
+              <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                <div className={`rounded-lg p-3 max-w-xs ${msg.role === 'user' ? 'bg-green-600 text-white' : 'bg-blue-50 text-gray-800'}`}>
+                  <p className="text-sm leading-relaxed">{msg.text}</p>
+                </div>
+              </div>
+            ))}
+            {chatLoading && (
+              <div className="flex justify-start">
+                <div className="bg-blue-50 rounded-lg p-3 max-w-xs">
+                  <Loader className="w-4 h-4 text-blue-600 animate-spin" />
+                </div>
+              </div>
+            )}
+            <div ref={chatEndRef} />
           </div>
 
-          <div className="border-t border-gray-100 p-4">
+          <form onSubmit={handleChatSubmit} className="border-t border-gray-100 p-4 flex gap-2">
             <input
               type="text"
+              value={chatInput}
+              onChange={(e) => setChatInput(e.target.value)}
               placeholder="Ask the neural core..."
-              className="w-full bg-gray-100 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+              className="flex-1 bg-gray-100 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
             />
-          </div>
+            <button type="submit" disabled={chatLoading} className="bg-green-600 text-white p-2 rounded-lg hover:bg-green-700 disabled:opacity-50">
+              <Send className="w-4 h-4" />
+            </button>
+          </form>
         </div>
 
         {/* Main Content */}
@@ -132,25 +168,25 @@ export const AIBrain: React.FC = () => {
             <div className="mt-6 grid grid-cols-4 gap-4">
               <ResultBox
                 title="PATHOLOGY STATUS"
-                value={scanning ? "SCANNING..." : "READY"}
+                value={scanning ? "SCANNING..." : (leafResult?.pathology || "READY")}
                 icon={scanning ? Loader : AlertCircle}
-                color={scanning ? "blue" : "gray"}
+                color={scanning ? "blue" : (leafResult?.pathology === 'CRITICAL' ? 'red' : 'green')}
               />
               <ResultBox
                 title="CHLOROPHYLL DENSITY"
-                value={scanning ? "ANALYZING..." : "—"}
+                value={scanning ? "ANALYZING..." : (leafResult?.chlorophyll || "—")}
                 icon={Loader}
                 color="blue"
               />
               <ResultBox
                 title="PEST PROBABILITY"
-                value={scanning ? "CALCULATING..." : "0%"}
+                value={scanning ? "CALCULATING..." : (leafResult?.probability || "0%")}
                 icon={TrendingUp}
                 color={scanning ? "blue" : "gray"}
               />
               <ResultBox
                 title="CONFIDENCE SCORE"
-                value={scanning ? "..." : "0%"}
+                value={scanning ? "..." : (leafResult?.confidence || "0%")}
                 icon={TrendingUp}
                 color="gray"
               />
@@ -163,16 +199,70 @@ export const AIBrain: React.FC = () => {
               <h3 className="text-lg font-semibold text-gray-900">
                 NEURAL SCAN VISUALIZATION
               </h3>
-              <span className="inline-block w-3 h-3 bg-green-600 rounded-full animate-pulse"></span>
+              {scanning && <span className="inline-block w-3 h-3 bg-green-600 rounded-full animate-pulse"></span>}
             </div>
 
-            <div className="bg-gray-100 rounded-lg h-64 flex items-center justify-center">
-              <div className="text-center">
-                <Brain className="w-12 h-12 text-gray-400 mx-auto mb-3 opacity-50" />
-                <p className="text-gray-500 text-sm">
-                  Upload a leaf image to see neural scan visualization
-                </p>
-              </div>
+            <div className="bg-gray-100 rounded-lg min-h-[16rem] flex items-center justify-center p-6 relative overflow-hidden">
+              {imagePreview ? (
+                <div className="flex gap-8 w-full">
+                  <div className="w-1/3 relative">
+                    <img src={imagePreview} alt="Leaf Preview" className="w-full h-auto rounded-lg shadow-md object-cover" />
+                    {scanning && (
+                      <div className="absolute inset-0 bg-blue-500/20 animate-pulse rounded-lg border-2 border-blue-400">
+                         <div className="absolute top-0 left-0 w-full h-1 bg-blue-400 animate-[scan_2s_ease-in-out_infinite]"></div>
+                      </div>
+                    )}
+                  </div>
+                  <div className="w-2/3">
+                    {scanning ? (
+                      <div className="flex flex-col items-center justify-center h-full space-y-4">
+                        <Brain className="w-12 h-12 text-blue-500 animate-pulse" />
+                        <p className="text-blue-600 font-medium animate-pulse">Running Neural Inference...</p>
+                      </div>
+                    ) : leafResult ? (
+                      <div className="bg-white p-6 rounded-2xl shadow-sm border border-green-100 h-full overflow-y-auto custom-scrollbar">
+                        <div className="flex items-center gap-3 mb-4 pb-3 border-b border-gray-50">
+                          <div className="p-2 bg-green-50 rounded-lg">
+                            <AlertCircle className="w-5 h-5 text-green-600" />
+                          </div>
+                          <div>
+                            <h4 className="font-bold text-gray-900 text-lg">AI Diagnostic Report</h4>
+                            <p className="text-[10px] font-bold text-gray-400 tracking-widest uppercase">Real-time Neural Analysis</p>
+                          </div>
+                        </div>
+                        <div className="text-gray-700 text-sm leading-relaxed space-y-4">
+                          {leafResult.message.split('\n\n').map((paragraph, idx) => {
+                            if (paragraph.startsWith('**Organic Control:**')) {
+                              return (
+                                <div key={idx} className="bg-emerald-50/50 p-3 rounded-xl border border-emerald-100/50">
+                                  <span className="font-bold text-emerald-800 block mb-1">🌿 Organic Strategy</span>
+                                  {paragraph.replace('**Organic Control:**', '').trim()}
+                                </div>
+                              );
+                            }
+                            if (paragraph.startsWith('**Inorganic Control:**')) {
+                              return (
+                                <div key={idx} className="bg-blue-50/50 p-3 rounded-xl border border-blue-100/50">
+                                  <span className="font-bold text-blue-800 block mb-1">🧪 Chemical Strategy</span>
+                                  {paragraph.replace('**Inorganic Control:**', '').trim()}
+                                </div>
+                              );
+                            }
+                            return <p key={idx} className="text-gray-600 italic">{paragraph}</p>;
+                          })}
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              ) : (
+                <div className="text-center">
+                  <Brain className="w-12 h-12 text-gray-400 mx-auto mb-3 opacity-50" />
+                  <p className="text-gray-500 text-sm">
+                    Upload a leaf image to see neural scan visualization
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         </div>
