@@ -1,208 +1,201 @@
-import React, { useState, useRef } from "react";
-import {
-  Upload,
-  AlertTriangle,
-  Sprout,
-  Droplet,
-  Wind,
-  Loader,
-} from "lucide-react";
-import { predictPest, PredictionResult } from "../api/service";
+import React, { useState, useEffect } from "react";
+import { Loader2, MapPin, Sprout } from "lucide-react";
+import { getLiveWeather, PredictionResult } from "../api/service";
+
+const REGIONS = [
+  { name: "Bangalore", lat: 12.9716, lng: 77.5946 },
+  { name: "Chikmangaluru", lat: 13.3161, lng: 75.7720 },
+  { name: "Davangere", lat: 14.4644, lng: 75.9218 },
+  { name: "Gulbarga", lat: 17.3297, lng: 76.8343 },
+  { name: "Hassan", lat: 13.0068, lng: 76.1004 },
+  { name: "Kasaragodu", lat: 12.4965, lng: 74.9897 },
+  { name: "Kodagu", lat: 12.3375, lng: 75.8069 },
+  { name: "Madikeri", lat: 12.4244, lng: 75.7382 },
+  { name: "Mangalore", lat: 12.9141, lng: 74.8560 },
+  { name: "Mysuru", lat: 12.2958, lng: 76.6394 },
+  { name: "Raichur", lat: 16.2120, lng: 77.3439 }
+];
+
+const CROPS = [
+  "Arecanut",
+  "Blackgram",
+  "Cashew",
+  "Cocoa",
+  "Coconut",
+  "Cotton",
+  "Ginger",
+  "Groundnut",
+  "Paddy",
+  "Pepper",
+  "Tea"
+];
+
+const getRiskColor = (risk: string) => {
+  if (!risk) return "bg-gray-100 text-gray-800";
+  const r = risk.toUpperCase();
+  if (r === "HIGH") return "bg-red-100 text-red-600";
+  if (r === "MEDIUM") return "bg-orange-100 text-orange-600";
+  return "bg-green-100 text-green-600";
+};
+
+const getRiskColorBar = (risk: string) => {
+  if (!risk) return "bg-gray-200";
+  const r = risk.toUpperCase();
+  if (r === "HIGH") return "bg-red-500 w-4/5";
+  if (r === "MEDIUM") return "bg-orange-400 w-1/2";
+  return "bg-green-500 w-1/4";
+};
+
+const getPestImage = (pestName: string) => {
+  const name = pestName.toLowerCase();
+  let imgSrc = "/images/pest_fly.png"; // Default to fly
+  
+  if (name.includes("borer") || name.includes("worm") || name.includes("locust") || name.includes("miner")) {
+    imgSrc = "/images/pest_worm.png";
+  } else if (name.includes("bug") || name.includes("beetle")) {
+    imgSrc = "/images/pest_beetle.png";
+  } else {
+    // Covers whitefly, aphid, etc.
+    imgSrc = "/images/pest_fly.png";
+  }
+  
+  return (
+    <img 
+      src={imgSrc} 
+      alt={pestName} 
+      className="w-56 h-56 object-contain drop-shadow-2xl hover:scale-110 transition-transform duration-500 ease-in-out" 
+    />
+  );
+};
 
 export const Prediction: React.FC = () => {
-  const [selectedCrop, setSelectedCrop] = useState("Wheat");
-  const [predictions, setPredictions] = useState<PredictionResult[]>([]);
-  const [weatherData, setWeatherData] = useState({
-    temperature: 22.94,
-    humidity: 78,
-    rainfall: 0,
-    wind: 5.004,
-  });
+  const [selectedRegionName, setSelectedRegionName] = useState(REGIONS[1].name); // Default Chikmangaluru
+  const [selectedCrop, setSelectedCrop] = useState(CROPS[7]); // Default Groundnut
+  
+  const [prediction, setPrediction] = useState<PredictionResult | null>(null);
   const [loading, setLoading] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const handlePredict = async () => {
-    setLoading(true);
-    try {
-      const result = await predictPest(weatherData);
-      // In a real app, would call model with crop-specific data
-      setPredictions([result]);
-    } catch (err) {
-      console.error("Prediction error:", err);
-    }
-    setLoading(false);
-  };
-
-  const pests = [
-    {
-      name: "Aphid",
-      scientific: "aphid spp.",
-      risk: "medium",
-      confidence: 36,
-      image: "🐛",
-      recommendation:
-        "Monitor for aphid infestation. Apply preventive measures if conditions favor pest development.",
-      organicControl: ["Neem oil spray", "Insecticidal soap", "Garlic-chilli extract"],
-      inorganicControl: ["Imidacloprid", "Thiamethoxam", "Pyrethroid spray"],
-    },
-    {
-      name: "Armyworm",
-      scientific: "armyworm spp.",
-      risk: "medium",
-      confidence: 24,
-      image: "🐛",
-      recommendation:
-        "Monitor for armyworm infestation. Apply preventive measures if conditions favor pest development.",
-      organicControl: [
-        "Bacillus thuringiensis (Bt)",
-        "Neem-based foliar spray",
-        "Diatomaceous earth",
-      ],
-      inorganicControl: [
-        "Chlorantraniliprole",
-        "Spinosad",
-        "Lambda-cyhalothrin",
-      ],
-    },
-  ];
-
-  const currentWeather = {
-    temperature: "22.94°C",
-    humidity: "78%",
-    rainfall: "0mm",
-    wind: "5.004 km/h",
-  };
+  useEffect(() => {
+    const fetchPrediction = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const region = REGIONS.find(r => r.name === selectedRegionName);
+        if (region) {
+          const response = await getLiveWeather(region.lat, region.lng, selectedCrop);
+          setPrediction(response.pest_prediction);
+        }
+      } catch (err) {
+        console.error("Prediction error:", err);
+        setError("Failed to load prediction data.");
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchPrediction();
+  }, [selectedRegionName, selectedCrop]);
 
   return (
-    <div>
+    <div className="min-h-screen p-8 bg-[#F8FAED]">
       {/* Header */}
       <div className="mb-8">
-        <div className="flex items-center gap-2 text-green-600 text-xs font-semibold mb-2">
-          <span className="w-2 h-2 bg-green-600 rounded-full"></span>
-          DATA SOURCE - LIVE WEATHER API
+        <div className="flex items-center gap-2 text-green-700 text-xs font-semibold mb-3 tracking-widest">
+          <span className="w-2 h-2 bg-green-500 rounded-sm"></span>
+          DATA SOURCE: FINAL_PEST_DATASET.CSV
         </div>
-        <h1 className="text-4xl font-bold text-gray-900 mb-2">Crop-Based Pest Prediction</h1>
-        <p className="text-gray-600">
-          Select your crop type to see which pests are most likely to attack based on current
-          weather conditions and ML analysis.
+        <h1 className="text-4xl font-extrabold text-gray-900 mb-2 tracking-tight">Pest Outbreak Prediction</h1>
+        <p className="text-gray-600 max-w-3xl">
+          Real-time insights derived from historical pest outbreak data. Select your region and crop to view
+          potential pest risks.
         </p>
       </div>
 
-      {/* Crop Selection */}
-      <div className="mb-8">
-        <label className="block text-sm font-semibold text-gray-700 mb-3">SELECT CROP</label>
-        <select
-          value={selectedCrop}
-          onChange={(e) => setSelectedCrop(e.target.value)}
-          className="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 text-gray-900 focus:outline-none focus:ring-2 focus:ring-green-500"
-        >
-          <option>Wheat</option>
-          <option>Rice</option>
-          <option>Corn</option>
-          <option>Sugarcane</option>
-          <option>Cotton</option>
-        </select>
-      </div>
+      {/* Selectors */}
+      <div className="flex gap-6 mb-8 w-full max-w-4xl">
+        <div className="flex-1 bg-white p-4 rounded-2xl shadow-sm border border-green-100">
+          <label className="flex items-center gap-2 text-xs font-bold text-gray-500 mb-3 tracking-widest uppercase">
+            <MapPin className="w-4 h-4 text-green-600" /> SELECT REGION
+          </label>
+          <select
+            value={selectedRegionName}
+            onChange={(e) => setSelectedRegionName(e.target.value)}
+            className="w-full bg-transparent text-gray-800 text-lg font-medium focus:outline-none appearance-none cursor-pointer pb-2 border-b border-gray-100"
+          >
+            {REGIONS.map((r) => (
+              <option key={r.name} value={r.name}>{r.name}</option>
+            ))}
+          </select>
+        </div>
 
-      {/* Pest Prediction Cards */}
-      <div className="grid grid-cols-2 gap-6 mb-8">
-        {pests.map((pest, idx) => (
-          <div key={idx} className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-            <div className="flex items-start justify-between mb-4">
-              <div>
-                <div className="text-4xl mb-2">{pest.image}</div>
-                <h3 className="text-xl font-bold text-gray-900">{pest.name}</h3>
-                <p className="text-xs text-gray-500">{pest.scientific}</p>
-              </div>
-              <div className="text-right">
-                <span className="inline-block px-3 py-1 bg-gray-200 text-gray-700 rounded-full text-xs font-medium capitalize">
-                  {pest.risk}
-                </span>
-              </div>
-            </div>
-
-            {/* Prediction Details */}
-            <div className="space-y-2 mb-6 pb-6 border-b border-gray-100">
-              <div className="flex justify-between">
-                <span className="text-sm text-gray-600">Confidence Score</span>
-                <span className="font-semibold text-gray-900">{pest.confidence}%</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-sm text-gray-600">Temperature input</span>
-                <span className="font-semibold text-gray-900">{currentWeather.temperature}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-sm text-gray-600">Humidity input</span>
-                <span className="font-semibold text-gray-900">{currentWeather.humidity}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-sm text-gray-600">Crop Type</span>
-                <span className="font-semibold text-gray-900">{selectedCrop}</span>
-              </div>
-            </div>
-
-            {/* Recommendation */}
-            <div className="mb-4">
-              <h4 className="text-sm font-semibold text-gray-900 mb-2 flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-orange-600" />
-                RECOMMENDED ACTION
-              </h4>
-              <p className="text-sm text-gray-700">{pest.recommendation}</p>
-            </div>
-
-            {/* Control Methods */}
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <h5 className="text-xs font-semibold text-gray-900 mb-2 text-green-700">
-                  ORGANIC CONTROL
-                </h5>
-                <ul className="space-y-1">
-                  {pest.organicControl.map((item, i) => (
-                    <li key={i} className="text-xs text-gray-600 flex items-center gap-2">
-                      <span className="text-green-600">•</span> {item}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div>
-                <h5 className="text-xs font-semibold text-gray-900 mb-2 text-red-700">
-                  INORGANIC CONTROL
-                </h5>
-                <ul className="space-y-1">
-                  {pest.inorganicControl.map((item, i) => (
-                    <li key={i} className="text-xs text-gray-600 flex items-center gap-2">
-                      <span className="text-red-600">•</span> {item}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Current Weather Conditions */}
-      <div className="bg-white rounded-xl shadow-sm p-8 border border-gray-100">
-        <h3 className="text-lg font-bold text-gray-900 mb-6">CURRENT WEATHER CONDITIONS</h3>
-        <div className="grid grid-cols-4 gap-8">
-          <div>
-            <p className="text-sm text-gray-600 mb-2">Temperature</p>
-            <p className="text-3xl font-bold text-gray-900">{currentWeather.temperature}</p>
-          </div>
-          <div>
-            <p className="text-sm text-gray-600 mb-2">Humidity</p>
-            <p className="text-3xl font-bold text-gray-900">{currentWeather.humidity}</p>
-          </div>
-          <div>
-            <p className="text-sm text-gray-600 mb-2">Rainfall</p>
-            <p className="text-3xl font-bold text-gray-900">{currentWeather.rainfall}</p>
-          </div>
-          <div>
-            <p className="text-sm text-gray-600 mb-2">Wind Speed</p>
-            <p className="text-3xl font-bold text-gray-900">{currentWeather.wind}</p>
-          </div>
+        <div className="flex-1 bg-white p-4 rounded-2xl shadow-sm border border-green-100">
+          <label className="flex items-center gap-2 text-xs font-bold text-gray-500 mb-3 tracking-widest uppercase">
+            <Sprout className="w-4 h-4 text-green-600" /> SELECT CROP
+          </label>
+          <select
+            value={selectedCrop}
+            onChange={(e) => setSelectedCrop(e.target.value)}
+            className="w-full bg-transparent text-gray-800 text-lg font-medium focus:outline-none appearance-none cursor-pointer pb-2 border-b border-gray-100"
+          >
+            {CROPS.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
         </div>
       </div>
+
+      {/* Result Area */}
+      {loading ? (
+        <div className="flex items-center justify-center h-64">
+          <Loader2 className="w-10 h-10 animate-spin text-green-600" />
+        </div>
+      ) : error ? (
+        <div className="text-red-500 bg-red-50 p-4 rounded-xl">{error}</div>
+      ) : prediction ? (
+        <div className="bg-gradient-to-br from-[#fdfdfd] to-[#f4f7eb] rounded-[32px] p-8 max-w-4xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-green-50/50">
+          
+          <div className="flex justify-between items-start mb-6">
+            <div>
+              <p className="text-[10px] font-bold text-gray-400 tracking-widest uppercase mb-2">Detected Pest Outbreak</p>
+              <h2 className="text-4xl font-extrabold text-gray-900 mb-1">{prediction.pest}</h2>
+              <p className="text-green-800 font-medium">Impacts {selectedCrop} in {selectedRegionName}</p>
+            </div>
+            
+            <div className={`px-4 py-1.5 rounded-full flex items-center gap-2 text-xs font-bold tracking-wider ${getRiskColor(prediction.risk)}`}>
+              <span className={`w-2 h-2 rounded-full ${prediction.risk.toUpperCase() === 'HIGH' ? 'bg-red-500' : prediction.risk.toUpperCase() === 'MEDIUM' ? 'bg-orange-500' : 'bg-green-500'}`}></span>
+              {prediction.risk.toUpperCase()}
+            </div>
+          </div>
+
+          <div className="flex items-end justify-between mt-12 relative">
+            <div className="w-48 h-48 flex items-center justify-center -ml-4">
+              {/* Dummy SVG for pest representation, as we don't have the exact image */}
+              <div className="relative">
+                {getPestImage(prediction.pest)}
+              </div>
+            </div>
+
+            <div className="flex-1 max-w-md pb-4">
+              <div className="mb-6">
+                <div className="flex justify-between text-sm font-semibold text-gray-600 mb-2">
+                  <span>Outbreak Level</span>
+                  <span>{prediction.risk.charAt(0).toUpperCase() + prediction.risk.slice(1).toLowerCase()}</span>
+                </div>
+                <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
+                  <div className={`h-full rounded-full transition-all duration-1000 ${getRiskColorBar(prediction.risk)}`}></div>
+                </div>
+              </div>
+              
+              <div className="flex justify-between items-center pt-4 border-t border-gray-200/50">
+                <span className="text-sm font-semibold text-gray-500">Season</span>
+                <span className="text-base font-bold text-gray-900">Zaid</span>
+              </div>
+            </div>
+          </div>
+          
+        </div>
+      ) : null}
+
     </div>
   );
 };
